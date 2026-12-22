@@ -148,19 +148,21 @@ export async function calculateActivityTerritory(activityId: string): Promise<Te
           draft.durationMs, draft.distanceM, pace, geometry, now, draft.coverageReliable?1:0
         );
 
-        const routeCoverage=uniqueActivityCellVisits(draft.routeCells);
-        for (let index=0;index<routeCoverage.length;index+=1) {
-          const cell=routeCoverage[index];
-          await writeDatabase.runAsync(`INSERT INTO route_segment_cells(segment_id,cell_id,sequence) VALUES(?,?,?) ON CONFLICT(segment_id,cell_id) DO NOTHING`,draft.segmentId,cell.cellId,index);
-        }
         const coverage = uniqueActivityCellVisits(draft.cells);
-        for (let index = 0; index < coverage.length; index += 1) {
-          const cell = coverage[index];
+        for (const cell of coverage) {
           await writeDatabase.runAsync(
             `INSERT INTO territory_cells (cell_id,resolution,ownership,owner_id,first_seen_at,updated_at,area_m2)
              VALUES (?,?,'unclaimed',NULL,?,?,?) ON CONFLICT(cell_id) DO NOTHING`,
             cell.cellId, TERRITORY_H3_RESOLUTION, cell.timestamp, now, cellArea(cell.cellId, 'm2')
           );
+        }
+        const routeCoverage=uniqueActivityCellVisits(draft.routeCells);
+        for (let index=0;index<routeCoverage.length;index+=1) {
+          const cell=routeCoverage[index];
+          await writeDatabase.runAsync(`INSERT INTO route_segment_cells(segment_id,cell_id,sequence) VALUES(?,?,?) ON CONFLICT(segment_id,cell_id) DO NOTHING`,draft.segmentId,cell.cellId,index);
+        }
+        for (let index = 0; index < coverage.length; index += 1) {
+          const cell = coverage[index];
           await writeDatabase.runAsync(`INSERT INTO route_segment_claim_cells(segment_id,cell_id,sequence) VALUES(?,?,?) ON CONFLICT(segment_id,cell_id) DO NOTHING`,draft.segmentId,cell.cellId,index);
           await writeDatabase.runAsync(`INSERT INTO route_segment_coverage(segment_id,cell_id,sequence,evidence,traversed_at,first_observed_at,tracking_component,coverage_kind) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(segment_id,cell_id) DO UPDATE SET evidence=CASE WHEN excluded.evidence='observed' THEN 'observed' ELSE route_segment_coverage.evidence END, first_observed_at=COALESCE(route_segment_coverage.first_observed_at,excluded.first_observed_at),coverage_kind=CASE WHEN excluded.coverage_kind='route' THEN 'route' ELSE route_segment_coverage.coverage_kind END`,draft.segmentId,cell.cellId,index,cell.evidence,cell.timestamp,cell.observedAt,cell.component,cell.coverageKind);
         }

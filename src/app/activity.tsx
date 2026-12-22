@@ -193,18 +193,23 @@ export default function ActivityScreen() {
   const finish = useCallback(async () => {
     if (!activity) return;
     setBusy(true);
+    let saved = false;
     try {
       await finishActivity(activity.id);
+      saved = true;
       await stopTracking();
       const syncMessage = await syncFinishedActivitySummary(activity.id);
       setNotice(`Activity saved on this device. ${syncMessage}`);
-      await refresh();
     } catch {
-      setError('Could not save this activity.');
+      setError(saved ? 'Activity saved on this device, but tracking or synchronization could not finish.' : 'Could not save this activity.');
     } finally {
+      if (saved) {
+        await refresh();
+        await refreshHistory().catch((cause) => console.warn('Could not refresh recent activities.', cause));
+      }
       setBusy(false);
     }
-  }, [activity, refresh]);
+  }, [activity, refresh, refreshHistory]);
 
   const analyzeTerritory = useCallback(async () => {
     if (!activity || activity.status !== 'finished') return;
